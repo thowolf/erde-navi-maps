@@ -1,0 +1,76 @@
+# Suchindex fürs Netz (netzsuche/bauen.py): dieselben Suchdaten wie für Erde Navi offline, als viele kleine Dateien
+# auf dem CDN (https://cdn.erde.holostudio.ch/maps/suche-netz/aktuell.json). Der Erde-MCP-Server der Erde-App sucht
+# darin Orte und POIs in CH/AT/DE, statt fremde Suchdienste zu fragen (Photon und Nominatim sperren Server).
+# Läuft nach jedem erfolgreichen Bau der Kartenpakete, nach Änderungen am Index und von Hand; liest die Suchdaten aus dem Release „latest“.
+name: Suchindex fürs Netz
+
+on:
+  workflow_run:
+    workflows: [Kartenpakete]
+    types: [completed]
+  # Auch gleich nach einer Änderung am Index
+  push:
+    branches: [main]
+    paths: ['netzsuche/**', '.github/workflows/netzsuche.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netzsuche
+  cancel-in-progress: false
+
+jobs:
+  index:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Suchdaten aus dem Release „latest“
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ein
+          gh release download latest --repo "$GITHUB_REPOSITORY" --pattern '*.suche.gz' --dir ein
+          ls -l ein
+
+      - name: Index bauen
+        run: |
+          python3 netzsuche/bauen.py ein netz
+          rm -rf ein
+          du -sh netz
+          cat netz/aktuell.json
+
+      - name: Auf Cloudflare R2 hochladen
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          for var in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT R2_BUCKET; do
+            if [ -z "${!var:-}" ]; then echo "::error::R2-Secret fehlt: ${var}"; exit 1; fi
+          done
+          stand=$(python3 -c "import json; print(json.load(open('netz/aktuell.json'))['stand'])")
+          ziel="s3://${R2_BUCKET}/maps/suche-netz"
+          # Zuerst alle Dateien des neuen Stands (Pfad mit Stand, darum lange zwischenspeicherbar) …
+          aws s3 sync "netz/${stand}/" "${ziel}/${stand}/" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+            --exclude "*" --include "*.json.gz" --content-type application/gzip \
+            --cache-control "public, max-age=2592000, immutable"
+          aws s3 cp "netz/${stand}/index.json" "${ziel}/${stand}/index.json" --endpoint-url "$R2_ENDPOINT" \
+            --content-type application/json --cache-control "public, max-age=2592000, immutable"
+          # … dann der Zeiger darauf
+          aws s3 cp netz/aktuell.json "${ziel}/aktuell.json" --endpoint-url "$R2_ENDPOINT" \
+            --content-type application/json --cache-control "public, max-age=300"
+          # Ältere Stände entfernen, den vorherigen behalten (Server mit zwischengespeichertem Zeiger)
+          aws s3 ls "${ziel}/" --endpoint-url "$R2_ENDPOINT" | awk '/PRE /{print $2}' | tr -d / | sort | head -n -2 |
+            while read -r alt; do
+              echo "entferne ${alt}"
+              aws s3 rm "${ziel}/${alt}/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            done
