@@ -1,12 +1,15 @@
 """Suchindex fürs Netz: dieselben Suchdaten wie für Erde Navi offline, aber als viele kleine Dateien auf dem CDN,
-damit ein Server (Erde-MCP-Server der Erde-App) Orte und POIs in der Schweiz, Österreich und Deutschland findet,
-ohne eine ganze Region zu laden und ohne fremden Suchdienst.
+damit ein Server (Erde-MCP-Server der Erde-App) und die Erde-App Orte und POIs in der Schweiz, Österreich und Deutschland
+findet, ohne eine ganze Region zu laden und ohne fremden Suchdienst. Dazu Länder ohne Kartenpakete (Italien, Frankreich)
+nur mit Orten und POIs, gesammelt von ausland.py.
 
   python3 netzsuche/bauen.py <ordner mit *.suche.gz> <aus>
 
 Ergebnis in <aus>/<stand>/:
   <schlüssel>.json.gz   JSON-Liste aller Einträge, deren Name ein Wort mit diesem Anfang enthält
-  index.json            version, stand, regionen, schluessel_laenge, anzahl, zu_haeufig
+  index.json            version, stand, regionen, schluessel_laenge, anzahl, zu_haeufig,
+                        gebiete (pro Region der Rahmen [west, süd, ost, nord] in Grad: Leser fragen den Index nur
+                        für Punkte darin) und staende (Datenstand pro Region)
 und <aus>/aktuell.json (zeigt auf den neuesten Stand; zuletzt hochladen).
 
 Schlüssel: jedes Wort des vereinfachten Namens (wie in suche.py: klein, ohne Akzente, ß → ss), nur a–z und 0–9,
@@ -57,6 +60,7 @@ def bauen(ein, aus):
     sammel = sqlite3.connect(os.path.join(tmp, "netz.db"))
     sammel.executescript("pragma journal_mode = off; pragma synchronous = off; create table p(k text, e text);")
     staende, regionen, anzahl = set(), [], 0
+    gebiete, stand_von = {}, {}
     for datei in dateien:
         db_pfad = os.path.join(tmp, "region.db")
         with gzip.open(datei, "rb") as g, open(db_pfad, "wb") as f:
@@ -66,6 +70,12 @@ def bauen(ein, aus):
         region = meta.get("region") or os.path.basename(datei).split(".")[0]
         staende.add(meta.get("stand", ""))
         regionen.append(region)
+        stand_von[region] = meta.get("stand", "")
+        # Rahmen aus den Orten (POIs liegen darin), etwas grösser, damit Grenzorte dazugehören
+        r = db.execute("select min(lat), min(lon), max(lat), max(lon) from ort where art = 0").fetchone()
+        if r and r[0] is not None:
+            gebiete[region] = [round(r[1] / 1e5 - 0.05, 2), round(r[0] / 1e5 - 0.05, 2),
+                               round(r[3] / 1e5 + 0.05, 2), round(r[2] / 1e5 + 0.05, 2)]
         hat_info = db.execute("select 1 from sqlite_master where name = 'info'").fetchone() is not None
         sql = ("select o.id, o.art, o.typ, o.name, o.zusatz, o.lat, o.lon, o.rang, "
                + ("i.tags" if hat_info else "null")
@@ -119,7 +129,8 @@ def bauen(ein, aus):
     shutil.rmtree(tmp)
 
     index = {"version": VERSION, "stand": stand, "regionen": regionen, "schluessel_laenge": LAENGE,
-             "anzahl": anzahl, "dateien": dateien_n, "zu_haeufig": zu_haeufig, "quelle": "© OpenStreetMap-Mitwirkende (ODbL)"}
+             "anzahl": anzahl, "dateien": dateien_n, "zu_haeufig": zu_haeufig, "gebiete": gebiete, "staende": stand_von,
+             "quelle": "© OpenStreetMap-Mitwirkende (ODbL)"}
     json.dump(index, open(os.path.join(ziel, "index.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump({"version": VERSION, "stand": stand, "pfad": f"{stand}/"},
               open(os.path.join(aus, "aktuell.json"), "w", encoding="utf-8"))

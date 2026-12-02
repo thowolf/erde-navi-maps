@@ -2,6 +2,7 @@
 # auf dem CDN (https://cdn.erde.holostudio.ch/maps/suche-netz/aktuell.json). Der Erde-MCP-Server der Erde-App sucht
 # darin Orte und POIs in CH/AT/DE, statt fremde Suchdienste zu fragen (Photon und Nominatim sperren Server).
 # Läuft nach jedem erfolgreichen Bau der Kartenpakete, nach Änderungen am Index und von Hand; liest die Suchdaten aus dem Release „latest“.
+# Dazu Italien und Frankreich (ohne Kartenpakete) frisch von Geofabrik, nur Orte und POIs (netzsuche/ausland.py).
 name: Suchindex fürs Netz
 
 on:
@@ -25,7 +26,7 @@ jobs:
   index:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -36,6 +37,29 @@ jobs:
           mkdir -p ein
           gh release download latest --repo "$GITHUB_REPOSITORY" --pattern '*.suche.gz' --dir ein
           ls -l ein
+
+      # Länder ohne Kartenpakete: nur Orte und POIs mit Namen (keine Strassen, Adressen, Büros und Handwerker)
+      - name: Ausland (Italien, Frankreich)
+        run: |
+          sudo apt-get install -y -qq osmium-tool > /dev/null
+          pip install --quiet osmium
+          for land in italy:it france:fr; do
+            name=${land%%:*}; kurz=${land##*:}
+            curl -sfL --retry 3 -o land.osm.pbf "https://download.geofabrik.de/europe/${name}-latest.osm.pbf"
+            stand=$(osmium fileinfo -g header.option.osmosis_replication_timestamp land.osm.pbf | cut -c1-10)
+            stand=${stand:-$(date -u +%F)}
+            echo "${name}: Stand ${stand}, $(du -h land.osm.pbf | cut -f1)"
+            osmium tags-filter -O -o filter.osm.pbf land.osm.pbf \
+              nw/place nw/amenity nw/shop nw/tourism nw/leisure nw/historic nw/healthcare nw/sport \
+              n/railway=station,halt,tram_stop nw/aeroway=aerodrome,terminal \
+              n/natural=peak,saddle,waterfall,glacier,spring,cave_entrance,volcano nw/highway=services,rest_area \
+              nw/public_transport=station
+            rm land.osm.pbf
+            python3 netzsuche/ausland.py filter.osm.pbf "$kurz" "ein/${kurz}.suche.gz" "$stand"
+            rm filter.osm.pbf
+          done
+          ls -l ein
+          df -h .
 
       - name: Index bauen
         run: |
