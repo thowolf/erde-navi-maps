@@ -11,7 +11,8 @@ aus der [Protomaps](https://protomaps.com/)-Weltkarte aus und legt sie als Relea
 - `<kürzel>.suche.gz` – Suchdaten der Region (SQLite mit Volltextindex, gzip): Adressen mit Hausnummer, Orte und
   POIs, damit Erde Navi auch ohne Internet Ziele findet. Format in `werkzeug/suche.py`.
 - `suche-netz/` (nur auf dem CDN) – dieselben Suchdaten als kleine Dateien pro Wortanfang für den Erde-MCP-Server
-  der Erde-App (`netzsuche/bauen.py`, Workflow „Suchindex fürs Netz“).
+  und die Erde-App (`netzsuche/bauen.py`, Workflow „Suchindex fürs Netz“), dazu Italien und Frankreich nur mit Orten
+  und POIs (`netzsuche/ausland.py`, Geofabrik).
 - `hilfsdateien.zip` – Kartenstil hell/dunkel, Schriften und Symbole, damit die Karte ganz ohne Internet läuft
 - `pakete.json` – Liste mit Namen, Rahmen, Grösse und Datenstand, die Erde Navi liest
 

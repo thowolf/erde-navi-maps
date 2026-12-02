@@ -15,5 +15,7 @@
 - Cloudflare R2 CDN: Workflows upload map packages to `https://cdn.erde.holostudio.ch/maps/latest/` (`karten.yml`, plus manual backfill from the `latest` release via `.github/workflows/r2-sync.yml`; `pakete.json` is always uploaded last with `max-age=300`) and EmbeddingGemma 300M to `https://cdn.erde.holostudio.ch/models/embeddinggemma-300m/` (`models.yml`), using repository secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, and `R2_BUCKET`.
 - Suchindex fürs Netz (`netzsuche/bauen.py`, ausserhalb von `werkzeug/`, damit kein neuer Kartenbau startet; Workflow `netzsuche.yml` nach jedem Kartenbau): aus den `*.suche.gz` viele kleine
   Dateien unter `https://cdn.erde.holostudio.ch/maps/suche-netz/` (`aktuell.json` → `<stand>/<schlüssel>.json.gz`, `index.json`).
-  Liest der Erde-MCP-Server der Erde-App (`supabase/functions/mcp/tools.ts`, `searchIndex`). Format über `version`; Eintrag und
+  Dazu Italien und Frankreich ohne Kartenpakete (`netzsuche/ausland.py`, Geofabrik, nur Orte und POIs mit Namen, keine Strassen/Adressen;
+  Zusatz = nächster Ort). `index.json` nennt pro Region den Rahmen (`gebiete`), die Leser fragen den Index nur darin.
+  Liest der Erde-MCP-Server der Erde-App (`supabase/functions/mcp/tools.ts`, `searchIndex`) und die Erde-App (`www/suchindex.js`). Format über `version`; Eintrag und
   Schlüssel (4 Zeichen, `vereinfache()`) nur zusammen mit dem Leser ändern.
