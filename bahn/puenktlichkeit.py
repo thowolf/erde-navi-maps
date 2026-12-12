@@ -9,7 +9,8 @@ Die Erde-App zeigt damit bei einer ÖV-Etappe, wie pünktlich der gewählte Zug 
   python3 bahn/puenktlichkeit.py bauen <ordner> <aus>       wertet alle data-*.parquet im Ordner aus
 
 Ergebnis in <aus>/<stand>/<bahnhof>.json, z. B. karlsruhehbf.json:
-  {"17020": [n, pünktlich %, 6–15 Min. %, über 15 Min. %, ausgefallen %, p80 Min.], …}
+  {"_eva": "8000191", "17020": [n, pünktlich %, 6–15 Min. %, über 15 Min. %, ausgefallen %, p80 Min.], …}
+  _eva = Bahnhof-Nummer der DB (für den Link zu bahn.de; transport.opendata.ch hat für deutsche Bahnhöfe andere Nummern).
   Schlüssel = Zugnummer ohne führende Nullen (transport.opendata.ch liefert sie als journey.name, z. B. „017020“).
   Pünktlich wie bei der DB: weniger als 6 Min. zu spät. Nur Ankünfte, nur Züge mit mindestens MIN_FAHRTEN Fahrten.
 und <aus>/aktuell.json: version, stand, monate, bahnhoefe, quelle (zeigt auf den neuesten Stand; zuletzt hochladen).
@@ -113,7 +114,8 @@ def bauen(ordner, aus):
     bahnhoefe = {}
     for eva, zuege in proEva.items():
         for b in namen.get(eva, ()):
-            bahnhoefe.setdefault(b, {}).update(zuege)
+            d = bahnhoefe.setdefault(b, {"_eva": eva.lstrip("0")})
+            d.update(zuege)
     ziel = os.path.join(aus, stand)
     os.makedirs(ziel, exist_ok=True)
     for b, zuege in bahnhoefe.items():
