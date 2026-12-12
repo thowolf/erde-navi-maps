@@ -1,0 +1,69 @@
+# Pünktlichkeit der Züge in Deutschland (bahn/puenktlichkeit.py) für die Erde-App: aus den letzten 3 Monaten
+# des offenen Datensatzes piebro/deutsche-bahn-data (Deutsche Bahn, CC BY 4.0) eine kleine Datei pro Bahnhof auf dem CDN
+# (https://cdn.erde.holostudio.ch/bahn/puenktlichkeit/aktuell.json). Läuft monatlich, nach Änderungen und von Hand.
+name: Pünktlichkeit Bahn
+
+on:
+  schedule:
+    # Der Datensatz ergänzt den letzten Monat in den ersten Tagen des neuen
+    - cron: '0 4 6 * *'
+  push:
+    branches: [main]
+    paths: ['bahn/**', '.github/workflows/bahn.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bahn
+  cancel-in-progress: false
+
+jobs:
+  puenktlichkeit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Monate laden (SHA-256 geprüft) und auswerten
+        run: |
+          pip install --quiet 'duckdb==1.*'
+          python3 bahn/puenktlichkeit.py holen ein 3
+          python3 bahn/puenktlichkeit.py bauen ein aus
+          rm -rf ein
+          du -sh aus
+          cat aus/aktuell.json
+
+      - name: Auf Cloudflare R2 hochladen
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          for var in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_ENDPOINT R2_BUCKET; do
+            if [ -z "${!var:-}" ]; then echo "::error::R2-Secret fehlt: ${var}"; exit 1; fi
+          done
+          stand=$(python3 -c "import json; print(json.load(open('aus/aktuell.json'))['stand'])")
+          aws configure set default.s3.max_concurrent_requests 64
+          ziel="s3://${R2_BUCKET}/bahn/puenktlichkeit"
+          # Zuerst die Bahnhöfe des neuen Stands (Pfad mit Stand, darum lange zwischenspeicherbar) …
+          aws s3 sync "aus/${stand}/" "${ziel}/${stand}/" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+            --content-type application/json --cache-control "public, max-age=2592000, immutable"
+          # … dann der Zeiger darauf
+          aws s3 cp aus/aktuell.json "${ziel}/aktuell.json" --endpoint-url "$R2_ENDPOINT" \
+            --content-type application/json --cache-control "public, max-age=3600"
+          # Ältere Stände entfernen, den vorherigen behalten (Geräte mit zwischengespeichertem Zeiger)
+          aws s3 ls "${ziel}/" --endpoint-url "$R2_ENDPOINT" | awk '/PRE /{print $2}' | tr -d / | sort | head -n -2 |
+            while read -r alt; do
+              echo "entferne ${alt}"
+              aws s3 rm "${ziel}/${alt}/" --recursive --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            done

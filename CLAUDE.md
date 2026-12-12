@@ -19,3 +19,7 @@
   Zusatz = nächster Ort). `index.json` nennt pro Region den Rahmen (`gebiete`), die Leser fragen den Index nur darin.
   Liest der Erde-MCP-Server der Erde-App (`supabase/functions/mcp/tools.ts`, `searchIndex`) und die Erde-App (`www/suchindex.js`). Format über `version`; Eintrag und
   Schlüssel (4 Zeichen, `vereinfache()`) nur zusammen mit dem Leser ändern.
+- Pünktlichkeit Bahn (`bahn/puenktlichkeit.py`, Workflow `bahn.yml`, monatlich am 6.): aus den letzten 3 vollständigen Monaten
+  von `piebro/deutsche-bahn-data` (Hugging Face, Deutsche Bahn CC BY 4.0, SHA-256 geprüft) eine Datei pro Bahnhof unter
+  `https://cdn.erde.holostudio.ch/bahn/puenktlichkeit/` (`aktuell.json` → `<stand>/<bahnhof>.json`, Zugnummer → Anteile).
+  Liest die Erde-App (`www/bahn.js`). `bahnhof()` gleich halten wie `stationKey()` dort; Format über `version`.
