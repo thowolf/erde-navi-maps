@@ -112,9 +112,11 @@ def bauen(ordner, aus):
         pz = lambda x: round(100 * x / n)  # noqa: E731
         proEva.setdefault(eva, {})[zug] = [n, pz(ok), pz(mittel), pz(viel), pz(ausfall), int(p80)]
     bahnhoefe = {}
-    # Mehrere Bahnhöfe mit gleichem Namen (z. B. Berlin Hbf und Berlin Hbf (tief)): der mit den meisten Halten zuerst,
+    # Mehrere Bahnhöfe mit gleichem Namen (z. B. Berlin Hbf, Berlin Hbf (tief), Berlin Hbf (S-Bahn)): zuerst der
+    # Hauptbahnhof (DB-Nummern ab 8070000 sind Teilbahnhöfe wie „tief“ oder S-Bahn), dann der mit den meisten Halten;
     # seine Nummer gilt für den Link
-    for eva, zuege in sorted(proEva.items(), key=lambda e: -sum(z[0] for z in e[1].values())):
+    reihe = lambda e: (int(e[0]) >= 8070000, -sum(z[0] for z in e[1].values()))  # noqa: E731
+    for eva, zuege in sorted(proEva.items(), key=reihe):
         for b in namen.get(eva, ()):
             d = bahnhoefe.setdefault(b, {"_eva": eva.lstrip("0")})
             for zug, werte in zuege.items():
