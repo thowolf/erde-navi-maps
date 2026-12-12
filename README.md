@@ -13,6 +13,8 @@ aus der [Protomaps](https://protomaps.com/)-Weltkarte aus und legt sie als Relea
 - `suche-netz/` (nur auf dem CDN) – dieselben Suchdaten als kleine Dateien pro Wortanfang für den Erde-MCP-Server
   und die Erde-App (`netzsuche/bauen.py`, Workflow „Suchindex fürs Netz“), dazu Italien und Frankreich nur mit Orten
   und POIs (`netzsuche/ausland.py`, Geofabrik).
+- `bahn/puenktlichkeit/` (nur auf dem CDN) – wie pünktlich Züge an Bahnhöfen in Deutschland in den letzten 3 Monaten
+  ankamen, eine Datei pro Bahnhof, für die Reiseplanung der Erde-App (`bahn/puenktlichkeit.py`, Workflow „Pünktlichkeit Bahn“)
 - `hilfsdateien.zip` – Kartenstil hell/dunkel, Schriften und Symbole, damit die Karte ganz ohne Internet läuft
 - `pakete.json` – Liste mit Namen, Rahmen, Grösse und Datenstand, die Erde Navi liest
 
@@ -28,5 +30,7 @@ Die Datenschutzerklärung der App steht in [DATENSCHUTZ.md](DATENSCHUTZ.md) (fü
 - Kacheln und Kartenstil: [Protomaps](https://github.com/protomaps/basemaps) (BSD-3-Clause für Code, Daten ODbL)
 - Routendaten: gebaut mit Valhalla (MIT), Daten ODbL
 - Suchdaten: aus OpenStreetMap (ODbL), gelesen mit pyosmium (BSD-2-Clause)
+- Pünktlichkeit Bahn: Deutsche Bahn, Timetables API, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+  monatlich gesammelt im Datensatz [piebro/deutsche-bahn-data](https://huggingface.co/datasets/piebro/deutsche-bahn-data)
 - Schriften Noto Sans: SIL Open Font License
 - Werkzeuge und Workflow in diesem Repo: Apache-2.0, siehe [LICENSE](LICENSE)
